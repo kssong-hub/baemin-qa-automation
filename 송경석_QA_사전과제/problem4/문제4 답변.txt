@@ -1,0 +1,131 @@
+문제4: AI 생성 코드 검증 자동화 (코드 필수) 
+과제 
+AI/LLM을 활용해 QA 자동화 생산성을 높일 수 있는 도구 아이디어를 1가지 제안하고, 동작 구조를 설계해주세요.  
+
+
+-> AI 생성 코드는 효율적이지만, 100프로 신뢰하긴 어렵다고 생각합니다. 따라서, 테스트가 정상적으로 PASS 되는 것뿐만 아니라 실제 결함이 있을 때에도 FAIL값이 나오는지 다양하게 확인시키는게 중요하다고 생각합니다.
+
+-> 결함 주입 검증을 통해 AI 생성 코드의 신뢰성을 확보하고자 합니다.
+
+-> 또한 AI가 임의로 요구사항을 해석하거나 존재하지 않는 API를 생성하지 않도록 프롬프트에 제약 조건을 정의합니다.
+
+최종 목표는 아래와 같이 큰 틀로 동적관리하면 좋을 것 같습니다.
+
+problem4/
+
+problem4/app/
+AI 생성 및 검증 모듈
+
+problem4/app/main.py
+전체 실행 프로그램
+
+
+problem4/app/ai_generator.py
+LLM 연동 및 코드 생성
+
+
+problem4/app/code_validator.py
+AI 생성 코드 정적 검증
+
+
+problem4/app/requirement_validator.py
+요구사항 매핑 검증
+
+
+problem4/app/report_generator.py
+검증 보고서 생성
+
+
+problem4/input/
+B마트 요구사항 및 API 명세
+
+
+problem4/prompts/
+AI 프롬프트 설계
+
+
+problem4/generated/
+AI 생성 TC 및 코드
+
+
+problem4/tests/
+검증 도구 자체의 자동화 테스트
+
+
+problem4/reports/
+AI 생성 코드 검증 결과
+
+
+problem4/requirements.txt
+라이브러리 관리
+
+
+problem4/start.bat
+통합 실행
+
+
+problem4/README
+설계 의도, 실행 방법, AI 활용 내역
+
+// problem4/code_validator.py 
+
+import ast
+
+# 1. AI 생성 코드 검증 함수
+def validate_code(code):
+    errors = []
+
+    # [문법 검증] Python 문법 오류 확인
+    try:
+        tree = ast.parse(code)
+    except SyntaxError:
+        return ["Python 문법 오류 발생"]
+
+    # [테스트 검증] 테스트 함수 존재 여부 확인
+    tests = [
+        node for node in tree.body
+        if isinstance(node, ast.FunctionDef)
+        and node.name.startswith("test_")
+    ]
+
+    if not tests:
+        errors.append("테스트 함수가 존재하지 않음")
+
+    for test in tests:
+
+        # [검증 강화] Assertion 존재 여부 확인
+        assertions = [
+            node for node in ast.walk(test)
+            if isinstance(node, ast.Assert)
+        ]
+
+        if not assertions:
+            errors.append(f"{test.name}: Assertion 누락")
+
+        # [신뢰성] 무의미한 Assertion 확인
+        for assertion in assertions:
+            if isinstance(assertion.test, ast.Constant):
+                errors.append(f"{test.name}: 상수 Assertion 사용")
+
+    return errors
+
+
+# 2. AI 생성 코드 예시
+ai_code = """
+def test_order(client):
+    response = client.post("/v1/orders")
+    assert True
+"""
+
+
+# 3. AI 생성 코드 검증 실행
+errors = validate_code(ai_code)
+
+# 4. 검증 결과 출력
+if errors:
+    print("[FAIL] AI 생성 코드 검증 실패")
+
+    for error in errors:
+        print(error)
+else:
+    print("[PASS] AI 생성 코드 정적 검증 통과")

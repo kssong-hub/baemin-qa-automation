@@ -1,0 +1,85 @@
+1. 코드 문제점 설명
+// [안정성]
+// [유지보수성]
+// [신뢰성]
+
+@Test 
+fun testOrderFlow() { 
+ val shopItem = device.wait(Until.findObject(By.textContains("치킨")), 5000) 
+ // [유지보수성] 하나의 테스트 함수에 집중되어 있음 
+ shopItem.click() // [안정성] 치킨 상점이 폐업해서 없어지면 널포인트 예외오류 발생
+ val menuItem = device.wait(Until.findObject(By.textContains("후라이드")), 3000) 
+ menuItem.click() // [신뢰성] 다른 상품이 주문되어서 예외 오류 발생
+ val orderBtn = device.wait(Until.findObject(By.textContains("주문하기")), 3000) 
+ orderBtn.click() // [신뢰성] 주문수량이 잘못될 수 있음
+ val payBtn = device.wait(Until.findObject(By.textContains("결제")), 3000) 
+ payBtn.click() // [안정성] 주문 금액이나, 카드사 통신오류, 한도초과 오류 예외처리 필요
+ Thread.sleep(5000) // 무조건 5초 대기해야함. 네트워크 지연, 화면 로딩지연, 품절, 결제실패 등 예외처리필요
+
+ val statusText = device.wait(Until.findObject(By.textContains("접수 대기")), 3000) 
+ Assert.assertNotNull(statusText) 
+} 
+
+2. 리팩토링 진행
+// [대기 전략 개선]
+// [검증 강화]
+// [예외 처리 개선]
+
+@Test
+fun testOrderFlow() {
+
+    val uiTimeout = 10000L // [대기 전략 개선] UI 대기 시간 공통 관리
+    val orderTimeout = 30000L // [대기 전략 개선] 주문 처리 대기 시간 별도 관리
+
+    val shopItem = device.wait(Until.findObject(By.textContains("치킨")), uiTimeout)
+        ?: throw AssertionError("치킨 상점을 찾을 수 없음") // [예외 처리 개선] NullPointerException 방지
+
+    Assert.assertTrue("상점 선택 불가", shopItem.isEnabled) // [검증 강화] 상점 활성화 여부 확인
+    shopItem.click()
+
+    val menuItem = device.wait(Until.findObject(By.text("후라이드")), uiTimeout)
+        ?: throw AssertionError("후라이드 상품을 찾을 수 없음") // [예외 처리 개선] 상품 검색 실패 처리
+
+    Assert.assertEquals("상품명 불일치", "후라이드", menuItem.text) // [검증 강화] 정확한 상품명 확인
+    Assert.assertTrue("상품 선택 불가", menuItem.isEnabled)
+    menuItem.click()
+
+    val orderBtn = device.wait(Until.findObject(By.text("주문하기").enabled(true)), uiTimeout)
+        ?: throw AssertionError("주문 버튼을 찾을 수 없거나 비활성화 상태임")
+
+    // [검증 강화] 주문 버튼 클릭 전 상품명, 수량, 금액 확인 필요
+    orderBtn.click()
+
+    val payBtn = device.wait(Until.findObject(By.text("결제").enabled(true)), uiTimeout)
+        ?: throw AssertionError("결제 버튼을 찾을 수 없거나 비활성화 상태임")
+
+    // [검증 강화] 결제 전 테스트 결제 환경 및 결제 금액 확인 필요
+    payBtn.click() // [예외 처리 개선] 중복 결제 방지를 위해 재클릭하지 않음
+
+    // [대기 전략 개선] Thread.sleep(5000) 제거
+    // [대기 전략 개선] 주문 상태가 표시될 때까지 조건 기반 대기
+
+    val statusText = device.wait(Until.findObject(By.text("접수 대기")), orderTimeout)
+        ?: throw AssertionError("주문 처리 시간 초과 또는 주문 실패")
+
+    Assert.assertEquals("주문 상태 불일치", "접수 대기", statusText.text) // [검증 강화] 실제 상태와 기대 상태 비교
+}
+
+3.  이 테스트가 CI에서 간헐적으로 실패한다면(Flaky) 어떤 순서로 원인을 추적할지 서술해주세요.
+
+첫번째로 로그를 제일 먼저 분석 합니다. 오류 메시지 분석 이후 상점 선택, 메뉴 선택, 주문, 결제, 주문 상태 확인 중 어느 단계에서 실패하였는지 확인하겠습니다. 
+또한 특정 기기, OS, 앱 버전, 실행 시간 및 테스트 실행 순서에 따라 실패가 발생하는지 분석하겠습니다. 두번째로 실패 당시와 동일한 앱 버전, 테스트 데이터 및 CI 환경에서 반복 실행하여 재현 여부를 확인하겠습니다. 
+
+세번째로 근본원인이 될 스크립트 또는 테스트 데이터, 외부요인 등을 분석하겠습니다. 마지막으로 원인별 개선조치를 진행 후 재검증 및 모니터링을 하겠습니다.
+
+재검증 시 예를 들면, 100회 자동화 테스트를 진행하여 개선 전후 실패율을 비교하여 개선 효과를 확인합니다. 
+
+
+
+
+
+
+
+
+
+
